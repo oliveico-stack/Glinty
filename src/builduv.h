@@ -21,5 +21,7 @@ public:
 private:
     Mesh *_mesh;
     Vertex *_vertex1, *_vertex2;
+    
+    bool doXComponent = true;
 };
 

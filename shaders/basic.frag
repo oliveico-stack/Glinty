@@ -4,6 +4,6 @@ varying vec3 vColor;
 
 void main()
 {
-    // TODO: Output the correct color.
-    gl_FragColor = vec4(0.0);
+    // DONE: Output the correct color.
+    gl_FragColor = vec4(vColor, 1.0);
 }

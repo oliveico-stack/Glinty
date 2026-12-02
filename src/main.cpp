@@ -19,9 +19,12 @@
 #include <stdexcept>
 #include <vector>
 #include <cassert>
+#include <iostream>
 
 // Change this to the name of a resource of a texture you want to use
 #define TEXTURE_NAME "res/bricks.png"
+
+using namespace std;
 
 enum DisplayMode
 {
@@ -449,13 +452,25 @@ static void display()
 				abort();  // unreachable
 			};
 
-			// TODO: Implement shader-based silhouette rendering by rendering
+			// DONE: Implement shader-based silhouette rendering by rendering
 			// triangle adjacency primitives (GL_TRIANGLES_ADJACENCY).
 			// Hint: Use the function opposite_vertex to help with gathering adjacency
 			// data. Each primitive uses 6 vertices. The lecture slides give a layout
 			// for them.
+            glBegin(GL_TRIANGLES_ADJACENCY);
+            for (Triangle *t : mesh->triangles)
+            {
+                glVertex3fv(glm::value_ptr(t->vertices[0]->position));
+                glVertex3fv(glm::value_ptr(opposite_vertex(t, 2)->position));
+                glVertex3fv(glm::value_ptr(t->vertices[1]->position));
+                glVertex3fv(glm::value_ptr(opposite_vertex(t, 0)->position));
+                glVertex3fv(glm::value_ptr(t->vertices[2]->position));
+                glVertex3fv(glm::value_ptr(opposite_vertex(t, 1)->position));
+            }
+            glEnd();
+            
 
-			silhouette_shader->done();
+            silhouette_shader->done();
 		}
 		else
 		{
@@ -598,9 +613,19 @@ static void display()
 		{
 			checkerboard_shader->use();
 
-			// TODO: Implement shader-based checkerboard rendering, using the provided
+			// DONE: Implement shader-based checkerboard rendering, using the provided
 			// shaders.
 			// Hint: Be sure to set the uniform L value on the shader.
+            GLint idx = glGetUniformLocation(checkerboard_shader->id(), "L");
+            glUniform1f(idx, 1.0f / L);
+            
+            glBegin(GL_TRIANGLES);
+            for (Triangle *t : mesh->triangles)
+            {
+                for (Vertex *v : t->vertices)
+                    glVertex3fv(glm::value_ptr(v->position));
+            }
+            glEnd();
 
 			checkerboard_shader->done();
 		}
@@ -631,46 +656,101 @@ static void display()
 			glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
-			// TODO: Render triangle IDs to the screen, then read them to the
+			// DONE: Render triangle IDs to the screen, then read them to the
 			// CPU buffer ids.
 			// Hint: You will need to decode the IDs later, choose a good
 			// formula to use, one is laid out in the lecture slides. Use glReadPixels
 			// to read from the screen
+            glBegin(GL_TRIANGLES);
+            
+            for (size_t i = 0; i < mesh->triangles.size(); ++i)
+            {
+                Triangle *t = mesh->triangles[i];
+                auto useIndex = t->index;
+                glColor3f(float(useIndex % 256) / 255.0f,
+                          float(useIndex / 256) / 255.0f,
+                          255);
+                glVertex3fv(glm::value_ptr(t->vertices[0]->position));
+                glVertex3fv(glm::value_ptr(t->vertices[1]->position));
+                glVertex3fv(glm::value_ptr(t->vertices[2]->position));
+            }
+            glEnd();
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, ids);
+            
 			
 			// Render barycentric coordinates, done for you.
 			glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 			render_barycentric();
 
-			// TODO: Read the results of the barycentric coordinate render into
+			// DONE: Read the results of the barycentric coordinate render into
 			// the CPU buffer barycentric_coords.
 			// Hint: Only one call to glReadPixels.
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, barycentric_coords);
 
 			// Iterate over all pixels.
 			for (size_t y = 0; y < height; ++y)
 			{
 				for (size_t x = 0; x < width; ++x)
-				{
-					// Offset of the pixel (x,y) in each buffer.
-					size_t offset = y*width + x;
-
-					// TODO: Read the triangle ID buffer to fetch the triangle at the
-					// the pixel (x,y), if present.
-					// Hint: If no triangle is present, output (255,255,255,255) and exit
-					// the loop iteration early. This test depends on your triangle ID
-					// encoding.
-
-					// TODO: Read the barycentric coordinates and use them to compute the
-					// position of the pixel.
-
-					// TODO: Store the final color in the output buffer out_buffer by applying
-					// the checkerboard function to the pixel position.
-					// Hint: Make sure to convert back to 8-bit RGBA, the alpha should always
-					// be 255.
-				}
+                {
+                    // Offset of the pixel (x,y) in each buffer.
+                    
+                    // DONE: Read the triangle ID buffer to fetch the triangle at the
+                    // the pixel (x,y), if present.
+                    // Hint: If no triangle is present, output (255,255,255,255) and exit
+                    // the loop iteration early. This test depends on your triangle ID
+                    // encoding.
+                    size_t offset = y*width + x;
+                    color4 index = ids[offset];
+                    if (index.a == 0) {
+                        out_buffer[offset] = {255, 255, 255, 255};
+                        continue;
+                    }
+                    int numericalIndex = index.r + (index.g * 256);
+                    Triangle* tri = mesh->triangles[numericalIndex];
+                    
+                    // DONE: Read the barycentric coordinates and use them to compute the
+                    // position of the pixel.
+                    color4 bary_coords = barycentric_coords[offset];
+                    glm::vec3 pos(0, 0, 0);
+                    //pos = tri->vertices[0]->position;
+                    pos += tri->vertices[0]->position * (float(bary_coords.r)) / 256.0f;
+                    pos += tri->vertices[1]->position * (float(bary_coords.g)) / 256.0f;
+                    pos += tri->vertices[2]->position * (float(bary_coords.b)) / 256.0f;
+                    
+                    glm::vec3 workingPos = pos;
+                    
+                    workingPos /= L;
+                    workingPos.x = fmod(workingPos.x, 2.0f);
+                    workingPos.y = fmod(workingPos.y, 2.0f);
+                    workingPos.z = fmod(workingPos.z, 2.0f);
+                    if (workingPos.x < 0) workingPos.x += 2; // do this instead of abs() to ensure there isn't a square too wide over the 0 planes
+                    if (workingPos.y < 0) workingPos.y += 2;
+                    if (workingPos.z < 0) workingPos.z += 2;
+                    
+                    glm::vec3 useColor(
+                                       workingPos.x > 1,
+                                       workingPos.y > 1,
+                                       workingPos.z > 1
+                              );
+                    
+                    
+                    // DONE: Store the final color in the output buffer out_buffer by applying
+                    // the checkerboard function to the pixel position.
+                    // Hint: Make sure to convert back to 8-bit RGBA, the alpha should always
+                    // be 255.
+                    out_buffer[offset] = {
+                        uint8_t(useColor.x * 255.0f),
+                        uint8_t(useColor.y * 255.0f),
+                        uint8_t(useColor.z * 255.0f),
+                        uint8_t(255)
+                    };
+                }
 			}
 			
-			// TODO: Write the output buffer to the screen.
+			// DONE: Write the output buffer to the screen.
 			// Hint: Use glWindowPos2i to set the draw location along with glDrawPixels
+            glWindowPos2i(0, 0);
+            glDrawPixels(width, height, GL_RGBA, GL_UNSIGNED_BYTE, out_buffer);
 
 			delete[] ids;
 			delete[] barycentric_coords;
@@ -682,15 +762,28 @@ static void display()
 	case DISPLAY_TEXTURED: {
 		if (!use_shaders)
 			break;  // Only support shader-based textured rendering.
-
+        
 		textured_shader->use();
 
 		glDisable(GL_LIGHTING);
 
-		// TODO: Render the mesh with the texture stored in texture.
+		// DONE: Render the mesh with the texture stored in texture.
 		// Hint: Properly set the uniform in the shader by loading the texture in
 		// the texture unit. The OpenGL call glTexCoord2fv sets the texture
 		// coordinate for a vertex.
+        glActiveTexture(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        
+        glBegin(GL_TRIANGLES);
+        for (Triangle *t : mesh->triangles)
+        {
+            for (Vertex *v : t->vertices)
+            {
+                glTexCoord2fv(glm::value_ptr(v->texcoord));
+                glVertex3fv(glm::value_ptr(v->position));
+            }
+        }
+        glEnd();
 
 		textured_shader->done();
 
@@ -823,7 +916,7 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action, int mo
 	case GLFW_KEY_K:
 		if (action == GLFW_PRESS)
 		{
-			L /= 1.5f;
+			L /= 2.0f;
 			printf("L=%.4f\n", L);
 			repaint();
 		}
@@ -831,7 +924,7 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action, int mo
 	case GLFW_KEY_L:
 		if (action == GLFW_PRESS)
 		{
-			L *= 1.5f;
+			L *= 2.0f;
 			printf("L=%.4f\n", L);
 			repaint();
 		}

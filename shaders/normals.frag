@@ -4,6 +4,6 @@ varying vec3 vNormal;
 
 void main()
 {
-    // TODO: Write the correct color for the normal map rendering.
-    gl_FragColor = vec4(0.0);
+    // DONE: Write the correct color for the normal map rendering.
+    gl_FragColor = vec4(abs(vNormal), 1.0);
 }

@@ -6,15 +6,11 @@ varying vec3 vNormal;
 void main()
 {
     vec3 N = normalize(vNormal);
+
     vec3 V = normalize(-vFragPos);
 
-    // TODO: Implement solid (Blinn-Phong) rendering.
-    // Hint: You can ignore directional + spotlights if you want. Be sure to multiply
-    // by the material colors. See the lecture slides for a list of lighting/material
-    // uniforms.
-    vec3 color = vec3(0.0);
+    vec4 color = gl_FrontLightModelProduct.sceneColor;
 
-    // Loop over all lights
     for (int i = 0; i < gl_MaxLights; ++i)
     {
         vec3 L;
@@ -22,12 +18,20 @@ void main()
 
         if (gl_LightSource[i].position.w == 0.0)
         {
-            // Directional light, ignore
+            // Directional light
+            L = normalize(gl_LightSource[i].position.xyz);
             continue;
         }
         else
         {
-            // TODO: Positional light, compute L and attenuation.
+            // Positional light
+            L = gl_LightSource[i].position.xyz - vFragPos;
+            float dist = length(L);
+            L = L / dist;
+
+            attenuation = 1.0 / (gl_LightSource[i].constantAttenuation +
+                                 gl_LightSource[i].linearAttenuation    * dist +
+                                 gl_LightSource[i].quadraticAttenuation * dist * dist);
 
             if (gl_LightSource[i].spotCutoff <= 90.0)
             {
@@ -36,9 +40,22 @@ void main()
             }
         }
 
-        // TODO: Compute contribution for point light source and add it to
-        // the color accumulator.
+        float NdotL = max(dot(N, L), 0.0);
+
+        vec4 ambient = gl_FrontLightProduct[i].ambient;
+        vec4 diffuse = gl_FrontLightProduct[i].diffuse * NdotL;
+        vec4 specular = vec4(0.0);
+
+        if (NdotL > 0.0)
+        {
+            vec3 H = normalize(L + V);
+            float NdotH = max(dot(N, H), 0.0);
+            float shininess = max(gl_FrontMaterial.shininess, 1e-4);
+            specular = gl_FrontLightProduct[i].specular * pow(NdotH, shininess);
+        }
+
+        color += attenuation * (ambient + diffuse + specular);
     }
 
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(color.rgb, 1.0);
 }

@@ -9,6 +9,8 @@
 #include "triangle.h"
 #include "vertex.h"
 
+#include <iostream>
+
 const glm::vec3 &Camera::target() const
 {
     return _target;
@@ -174,7 +176,11 @@ static glm::vec3 project_to_sphere(
 
 void Camera::trackball(const glm::vec2 &old_pos, const glm::vec2 &new_pos)
 {
+#ifdef __APPLE__
+    glm::vec2 dim(_width / 2, _height / 2);
+#else
     glm::vec2 dim(_width, _height);
+#endif
     glm::vec3 p0 = project_to_sphere(old_pos, dim);  // old position on sphere
     glm::vec3 p1 = project_to_sphere(new_pos, dim);  // new position on sphere
 
@@ -213,14 +219,44 @@ static bool ray_triangle_isect(
 {
     const float eps = 1e-11f;
 
-    // TODO: Implement Moller-Trumbore ray-triangle intersection. Return true if there was an intersection and
+    // DONE: Implement Moller-Trumbore ray-triangle intersection. Return true if there was an intersection and
     // false otherwise. In the case of an intersection, write the value of t such that origin+(*isect_t)*dir
     // is the intersection position (i.e. distance from ray origin).
     // Hint: Make sure to check for rays parallel to the triangle, whether or not the ray is inside the triangle,
     // and if the ray intersection occurred behind the origin (i.e. negative t).
 
     *isect_t = NAN;
-    return false;
+    
+    glm::vec3 e1(tri->vertices[1]->position - tri->vertices[0]->position);
+    glm::vec3 e2(tri->vertices[2]->position - tri->vertices[0]->position);
+    
+    glm::vec3 normal = cross(e1, e2);
+    if (dot(normal, dir) > 0) return false; // back side of tri
+    
+    glm::vec3 ray_cross_e2 = glm::cross(dir, e2);
+    float det = glm::dot(e1, ray_cross_e2);
+
+    if (abs(det) < eps) return false; // parallel
+    
+    float inv_det = 1.0 / det;
+    glm::vec3 s = origin - tri->vertices[0]->position;
+    float u = inv_det * dot(s, ray_cross_e2);
+
+    if (u < -eps || u - 1 > eps) return false; // outside tri
+
+    glm::vec3 s_cross_e1 = cross(s, e1);
+    float v = inv_det * dot(dir, s_cross_e1);
+
+    if (v < -eps || u + v - 1 > eps) return false; // outside tri
+
+    float t = inv_det * dot(e2, s_cross_e1);
+
+    if (t > eps)
+    {
+        *isect_t = t;
+        return true;
+    }
+    else return false;
 }
 
 Vertex *Camera::pick_vertex(
@@ -228,24 +264,59 @@ Vertex *Camera::pick_vertex(
     const glm::vec2 &mouse_pos_ndc  // (in) Position of the mouse (normalized device coordinates)
 )
 {
-    // TODO: Convert the mouse position (NDC) to object space coordinates at the near
+    // DONE: Convert the mouse position (NDC) to object space coordinates at the near
     // and far planes. Use these values to compute the origin of the ray and the normalized
     // direction of the ray.
     // Hint: Use the inverse of the MVP matrix. In NDC, z=-1 is near plane, z=1 is far plane.
     // Make sure to perform perspective division.
+    glm::mat4 inverse_projection = glm::inverse(_projection * _view * mesh->model);
+    
+    glm::vec4 transformed_near = inverse_projection * glm::vec4(mouse_pos_ndc.x, mouse_pos_ndc.y, -1.0, 1.0);
+    glm::vec4 transformed_far = inverse_projection * glm::vec4(mouse_pos_ndc.x, mouse_pos_ndc.y, 1.0, 1.0);
+    if (_type == Type::PERSPECTIVE) {
+        transformed_near /= transformed_near.w;
+        transformed_far /= transformed_far.w;
+    }
+    glm::vec3 transformed_direction = transformed_far - transformed_near;
+    transformed_direction = glm::normalize(transformed_direction);
 
     Triangle *closest_tri = nullptr;
     float closest_t = HUGE_VALF;
-
-    // TODO: Find the closest triangle intersecting with the ray.
+    
+    // DONE: Find the closest triangle intersecting with the ray.
     // Hint: The closest triangle is the intersection with the smallest t value.
+
+    for (Triangle *t : mesh->triangles) {
+        float workingDistance = 0.0;
+        if (ray_triangle_isect(t, transformed_near, transformed_direction, &workingDistance)) {
+            if (workingDistance < closest_t) {
+                closest_t = workingDistance;
+                closest_tri = t;
+            }
+        }
+    }
 
     if (!closest_tri)
         return nullptr;  // No intersection, exit early.
 
-    // TODO: Compute the intersection position and find the vertex of the intersecting
+    // DONE: Compute the intersection position and find the vertex of the intersecting
     // triangle that is closest to the intersection point. Return that vertex.
     // Hint: The intersection point is given by the ray equation r(t)=O+tD.
+    
+    glm::vec3 hit_position = glm::vec3(transformed_near) + (transformed_direction * closest_t);
+    float distance0 = glm::length(hit_position - closest_tri->vertices[0]->position);
+    float distance1 = glm::length(hit_position - closest_tri->vertices[1]->position);
+    float distance2 = glm::length(hit_position - closest_tri->vertices[2]->position);
+    
+    if(distance0 < distance1 && distance0 < distance2) {
+        return closest_tri->vertices[0];
+    }
+    else if (distance1 < distance0 && distance1 < distance2) {
+        return closest_tri->vertices[1];
+    }
+    else {
+        return closest_tri->vertices[2];
+    }
 
     return nullptr;
 }
