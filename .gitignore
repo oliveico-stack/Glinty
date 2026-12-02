@@ -1,0 +1,5 @@
+*.DS_Store
+/glfw-3.5.1/docs
+/glm/doc
+/glm/test
+/glfw-3.5.1/tests
