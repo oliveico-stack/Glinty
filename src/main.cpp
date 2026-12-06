@@ -174,6 +174,10 @@ int main(int argc, char *argv[])
 	else
 		repaint_timeout = 1.0 / 60.0;
 
+	display_mode = DISPLAY_CHECKERBOARD;
+	use_shaders = true;
+	printf("use_shaders=%d\n", (int)use_shaders);
+
 	display();
 	while (!glfwWindowShouldClose(window))
 	{
@@ -360,7 +364,7 @@ static void display()
 	needs_repaint = false;
 	glViewport(0, 0, camera.width(), camera.height());
 
-	glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+	glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	glEnable(GL_DEPTH_TEST);
