@@ -21,6 +21,7 @@
 #include <cassert>
 #include <iostream>
 
+#include <algorithm>
 // Change this to the name of a resource of a texture you want to use
 #define TEXTURE_NAME "res/bricks.png"
 
@@ -74,6 +75,8 @@ static Vertex *hovered_vertex = nullptr;
 
 static double last_frame_time;
 static double repaint_timeout;
+
+static float glint_density = 0.5f;
 
 struct TrackballDragPlaneInfo
 {
@@ -304,6 +307,7 @@ static void load_shaders()
 	textured_shader->compile_and_attach(GL_VERTEX_SHADER, "shaders/textured.vert");
 	textured_shader->compile_and_attach(GL_FRAGMENT_SHADER, "shaders/textured.frag");
 	textured_shader->link();
+
 }
 
 static void load_texture()
@@ -621,7 +625,8 @@ static void display()
 			// shaders.
 			// Hint: Be sure to set the uniform L value on the shader.
             GLint idx = glGetUniformLocation(checkerboard_shader->id(), "L");
-            glUniform1f(idx, 1.0f / L);
+			glUniform1f(idx, 1.0f / L);
+			glUniform1f(glGetUniformLocation(checkerboard_shader->id(), "ctrl_density"), glint_density);   // added this line
             
             glBegin(GL_TRIANGLES);
             for (Triangle *t : mesh->triangles)
@@ -1007,6 +1012,22 @@ static void on_key(GLFWwindow *window, int key, int scancode, int action, int mo
 		if (action == GLFW_PRESS)
 		{
 			display_mode = DISPLAY_TEXTURED;
+			repaint();
+		}
+		break;
+	case GLFW_KEY_M:  // more glints
+		if (action == GLFW_PRESS || action == GLFW_REPEAT)
+		{
+			glint_density = std::min(glint_density + 0.05f, 1.0f);
+			printf("glint_density=%.2f\n", glint_density);
+			repaint();
+		}
+		break;
+	case GLFW_KEY_N:  // fewer glints
+		if (action == GLFW_PRESS || action == GLFW_REPEAT)
+		{
+			glint_density = std::max(glint_density - 0.05f, 0.0f);
+			printf("glint_density=%.2f\n", glint_density);
 			repaint();
 		}
 		break;
