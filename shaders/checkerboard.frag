@@ -5,7 +5,8 @@ uniform float L;
 
 // DONE: Define needed varying attributes
 varying vec3 position;
-varying vec3 vNormal;
+varying vec3 glNormal;
+varying mat4 vMatrix;
 
 const float ctrl_density = 0.5;
 const float ctrl_roughness = 0.5;
@@ -163,126 +164,6 @@ float ndf(vec3 h, float alpha, float glint_alpha, vec2 uv, mat2 uv_J, float N, f
     return D_filter * d / pi;
 }
 
-// torus intersection and normal evaluation from Inigo Quilez (https://www.shadertoy.com/view/4sBGDy)
-float iTorus( in vec3 ro, in vec3 rd, in vec2 tor )
-{
-    float po = 1.0;
-    
-    float Ra2 = tor.x*tor.x;
-    float ra2 = tor.y*tor.y;
-	
-    float m = dot(ro,ro);
-    float n = dot(ro,rd);
-
-    // bounding sphere
-    {
-	float h = n*n - m + (tor.x+tor.y)*(tor.x+tor.y);
-	if( h<0.0 ) return -1.0;
-	//float t = -n-sqrt(h); // could use this to compute intersections from ro+t*rd
-    }
-    
-	// find quartic equation
-    float k = (m - ra2 - Ra2)/2.0;
-    float k3 = n;
-    float k2 = n*n + Ra2*rd.z*rd.z + k;
-    float k1 = k*n + Ra2*ro.z*rd.z;
-    float k0 = k*k + Ra2*ro.z*ro.z - Ra2*ra2;
-	
-    #if 1
-    // prevent |c1| from being too close to zero
-    if( abs(k3*(k3*k3 - k2) + k1) < 0.01 )
-    {
-        po = -1.0;
-        float tmp=k1; k1=k3; k3=tmp;
-        k0 = 1.0/k0;
-        k1 = k1*k0;
-        k2 = k2*k0;
-        k3 = k3*k0;
-    }
-	#endif
-
-    float c2 = 2.0*k2 - 3.0*k3*k3;
-    float c1 = k3*(k3*k3 - k2) + k1;
-    float c0 = k3*(k3*(-3.0*k3*k3 + 4.0*k2) - 8.0*k1) + 4.0*k0;
-
-    
-    c2 /= 3.0;
-    c1 *= 2.0;
-    c0 /= 3.0;
-    
-    float Q = c2*c2 + c0;
-    float R = 3.0*c0*c2 - c2*c2*c2 - c1*c1;
-    
-	
-    float h = R*R - Q*Q*Q;
-    float z = 0.0;
-    if( h < 0.0 )
-    {
-    	// 4 intersections
-        float sQ = sqrt(Q);
-        z = 2.0*sQ*cos( acos(R/(sQ*Q)) / 3.0 );
-    }
-    else
-    {
-        // 2 intersections
-        float sQ = pow( sqrt(h) + abs(R), 1.0/3.0 );
-        z = sign(R)*abs( sQ + Q/sQ );
-    }		
-    z = c2 - z;
-	
-    float d1 = z   - 3.0*c2;
-    float d2 = z*z - 3.0*c0;
-    if( abs(d1) < 1.0e-4 )
-    {
-        if( d2 < 0.0 ) return -1.0;
-        d2 = sqrt(d2);
-    }
-    else
-    {
-        if( d1 < 0.0 ) return -1.0;
-        d1 = sqrt( d1/2.0 );
-        d2 = c1/d1;
-    }
-
-    //----------------------------------
-	
-    float result = 1e20;
-
-    h = d1*d1 - z + d2;
-    if( h > 0.0 )
-    {
-        h = sqrt(h);
-        float t1 = -d1 - h - k3; t1 = (po<0.0)?2.0/t1:t1;
-        float t2 = -d1 + h - k3; t2 = (po<0.0)?2.0/t2:t2;
-        if( t1 > 0.0 ) result=t1; 
-        if( t2 > 0.0 ) result=min(result,t2);
-    }
-
-    h = d1*d1 - z - d2;
-    if( h > 0.0 )
-    {
-        h = sqrt(h);
-        float t1 = d1 - h - k3;  t1 = (po<0.0)?2.0/t1:t1;
-        float t2 = d1 + h - k3;  t2 = (po<0.0)?2.0/t2:t2;
-        if( t1 > 0.0 ) result=min(result,t1);
-        if( t2 > 0.0 ) result=min(result,t2);
-    }
-
-    return result;
-}
-
-vec3 nTorus( in vec3 pos, vec2 tor )
-{
-	return normalize( pos*(dot(pos,pos)- tor.y*tor.y - tor.x*tor.x*vec3(1.0,1.0,-1.0)));
-}
-mat3 torusFrame(in vec3 pos, vec2 tor) {
-    vec3 n = nTorus(pos.xzy, tor).xzy;
-    vec3 t1 = normalize(vec3(pos.z, .0, -pos.x));
-    vec3 t2 = normalize(cross(n, t1));
-    return mat3(t1, t2, n);
-}
-
-
 float G1_GGX(vec3 n, vec3 h, vec3 v, float alpha) {
 	float ndotv = dot(n, v);
 	if(ndotv<.0) { return .0; }
@@ -299,7 +180,7 @@ float G_GGX(vec3 n, vec3 h, vec3 light_in, vec3 light_out, float alpha) {
 float brdf(float alpha, vec3 view, vec3 light, mat3 base, vec2 uv, mat2 uv_J) {
     
     vec3 h_world = normalize(view+light);
-    vec3 h_local = transpose(base) * h_world;
+    vec3 h_local = vec3(dot(h_world, base[0]), dot(h_world, base[1]), dot(h_world, base[2]));//transpose(vMatrix) * h_world;
     float D = ndf(h_local, alpha, microfacet_roughness, uv, uv_J, 8e5 * pow(10., ctrl_density * 6. - 2.), pixel_filter_size);
     float F = mix(pow(1.0 - dot(h_world, light), 5.0), 1.0, .96);
     float G = G_GGX(base[2], h_world, light, view, alpha);
@@ -307,42 +188,35 @@ float brdf(float alpha, vec3 view, vec3 light, mat3 base, vec2 uv, mat2 uv_J) {
     return D * F * G / (4. * dot(base[2], view) * dot(base[2], light));
 }
 
-vec4 mainImage(vec2 fragCoord) {
-    vec2 uv = fragCoord;
-    
-    vec3 light = normalize(vec3(1.0, 1.0, 1.0));
-    vec3 col = vec3(.1);
-    
-    vec2 torus = vec2(1.,0.4);
-    
-    float tilt = .8;
-    mat3 M = mat3(1., .0, .0, .0, cos(tilt), sin(tilt), .0, -sin(tilt), cos(tilt));
-    
-    vec3 ro = M * (2.5 * vec3(1.0, 0.0, 0.0));
-    vec3 eye = normalize(-ro);
-    vec3 up = M[1];//vec3(.0, 1., .0);
-    vec3 right = normalize(cross(eye, up));
-    mat3 lookat = mat3(right, cross(right, eye), eye);
-    
-    vec3 rd = normalize(lookat * vec3(uv, .4));
-    
-    float t = iTorus(ro.xzy, rd.xzy, torus);
-    
-        vec3 pos = ro + rd * t;
-        vec2 texcoord = vec2(atan(pos.x,pos.z), atan(pos.y,length(pos.xz)-torus.x))/(2.*pi)+.5;
-        uv = fract(texcoord);
-        mat3 base = torusFrame(pos, torus);
-        mat2 uv_J = mat2(dFdx(uv), dFdy(uv));
-        uv_J = uv_ellipsoid(uv_J);
-        float alpha = .2 + ctrl_roughness * .8;
-        vec3 lcolor = vec3(.9, .6, .4) * 5.;
-        float ndotl = dot(base[2], light);
-        if(ndotl < .0) { ndotl = -ndotl; light = -light; lcolor = vec3(.1, .15, .2) * 3.;}        
-        col = vec3(brdf(alpha, -eye, light, base, uv, uv_J)) * ndotl * lcolor;
-    
-    return vec4(col ,1.0);
+mat3 normalBase(vec3 pos, vec3 normal) {
+
+    vec3 n = normal;
+
+    vec3 dpdx = dFdx(pos);
+    //vec3 dpdy = dFdy(pos);
+
+    vec3 t1 = normalize(dpdx - n * dot(n, dpdx));
+    vec3 t2 = normalize(cross(n, t1));
+
+    return mat3(t1, t2, n);
 }
 
 void main() {
-    gl_FragColor = mainImage(position.xy);
+    vec3 light = normalize(vec3(1.0, 1.0, 1.0));
+    
+    vec3 pos = position;
+    vec2 texcoord = position.xy;
+    vec2 uv = texcoord;
+    mat2 uv_J = mat2(dFdx(uv), dFdy(uv));
+    uv_J = uv_ellipsoid(uv_J);
+    float alpha = .2 + ctrl_roughness * .8;
+    vec3 lcolor = vec3(.9, .6, .4) * 5.;
+    float ndotl = dot(glNormal, light);
+
+    mat3 base = normalBase(pos, glNormal);
+
+    if(ndotl < .0) { ndotl = -ndotl; light = -light; lcolor = vec3(.1, .15, .2) * 3.;}        
+    vec3 col = vec3(brdf(alpha, -(mat3(transpose(vMatrix)) * vec3(0.0, 0.0, -1.0)), light, base, uv, uv_J)) * ndotl * lcolor;
+
+    gl_FragColor = vec4(col, 1.0);
 }

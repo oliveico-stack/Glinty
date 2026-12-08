@@ -181,7 +181,7 @@ int main(int argc, char *argv[])
 	display();
 	while (!glfwWindowShouldClose(window))
 	{
-		glfwWaitEvents();
+		glfwPollEvents();
 		if (needs_repaint)
 			display();
 	}
@@ -252,7 +252,7 @@ static void create_window_and_context()
 		use_GL21 = false;
 	}
 
-	glfwSwapInterval(1);
+	glfwSwapInterval(0);
 
 	printf("OpenGL Vendor: %s\n", glGetString(GL_VENDOR));
 	printf("OpenGL Renderer: %s\n", glGetString(GL_RENDERER));
@@ -626,8 +626,10 @@ static void display()
             glBegin(GL_TRIANGLES);
             for (Triangle *t : mesh->triangles)
             {
-                for (Vertex *v : t->vertices)
+                for (Vertex *v : t->vertices) {
+					glNormal3fv(glm::value_ptr(v->normal));
                     glVertex3fv(glm::value_ptr(v->position));
+				}
             }
             glEnd();
 
