@@ -8,7 +8,7 @@ varying vec3 position;
 varying vec3 glNormal;
 varying mat4 vMatrix;
 
-uniform float ctrl_density;
+uniform float ctrl_density; // changed this
 const float ctrl_roughness = 0.5;
 
 // you can change the parameters by clicking on the output:
